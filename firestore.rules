@@ -1,0 +1,126 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Default deny all ──────────────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Helper functions ──────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(uid())).data.get('role', 'customer');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserRole() in ['admin', 'attendant'];
+    }
+
+    function isDriver() {
+      return isSignedIn() && getUserRole() == 'driver';
+    }
+
+    function isCustomer() {
+      return isSignedIn() && getUserRole() == 'customer';
+    }
+
+    // ── Categories ────────────────────────────────────────────────────────────
+    // Anyone can read categories (public menu)
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ── Products ──────────────────────────────────────────────────────────────
+    // Anyone can read products (public menu)
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ── Store Status ──────────────────────────────────────────────────────────
+    match /status/{statusId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      // Users can read/write their own document
+      allow read, write: if isSignedIn() && uid() == userId;
+      // Admins can read any user
+      allow read: if isAdmin();
+    }
+
+    // ── Orders ────────────────────────────────────────────────────────────────
+    match /orders/{orderId} {
+      // Customer: can create and read their own orders
+      allow create: if isSignedIn()
+        && request.resource.data.userId == uid()
+        && request.resource.data.status == 'recebido'
+        && request.resource.data.items.size() > 0
+        && request.resource.data.total > 0;
+
+      allow read: if isSignedIn() && (
+        // Admin can read all
+        isAdmin() ||
+        // Customer can read own orders
+        resource.data.userId == uid() ||
+        // Driver can read orders assigned to them
+        (isDriver() && resource.data.assignedDriverId == uid())
+      );
+
+      // Admin can update any order (status, driver assignment, etc.)
+      allow update: if isAdmin();
+
+      // Driver can update location and status of their assigned order
+      allow update: if isDriver()
+        && resource.data.assignedDriverId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['driverLocation', 'status', 'deliveredAt', 'updatedAt']);
+
+      allow delete: if isAdmin();
+
+      // ── Order Messages (subcollection) ─────────────────────────────────────
+      match /messages/{messageId} {
+        // Read: admin, order owner, assigned driver
+        allow read: if isSignedIn() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid() ||
+          (isDriver() && get(/databases/$(database)/documents/orders/$(orderId)).data.assignedDriverId == uid())
+        );
+
+        // Write: same participants, message must belong to sender
+        allow create: if isSignedIn()
+          && request.resource.data.senderId == uid()
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/orders/$(orderId)).data.userId == uid() ||
+            (isDriver() && get(/databases/$(database)/documents/orders/$(orderId)).data.assignedDriverId == uid())
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ── Drivers ───────────────────────────────────────────────────────────────
+    match /drivers/{driverId} {
+      // Admin can read and write all driver docs
+      allow read, write: if isAdmin();
+
+      // Driver can read and update their own doc
+      allow read, write: if isDriver() && uid() == driverId;
+    }
+  }
+}

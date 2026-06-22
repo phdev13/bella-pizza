@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A pizza or drink available on the menu.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "image": { "type": "string" },
+        "category": { "type": "string", "enum": ["pizza", "drinks", "desserts"] },
+        "popular": { "type": "boolean" },
+        "ingredients": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name", "description", "price", "image", "category"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A user's order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "preparing", "out_for_delivery", "delivered", "cancelled"] },
+        "address": { "type": "object" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "items", "total", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "products": {
+      "schema": "Product",
+      "description": "The menu items."
+    },
+    "orders": {
+      "schema": "Order",
+      "description": "User orders."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Bella Pizza",
+  "description": "App de delivery de pizza artesanal",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
